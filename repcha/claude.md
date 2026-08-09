@@ -210,6 +210,7 @@ search_cache (id, provider, cache_key, payload jsonb, fetched_at, unique(provide
 
 ## 최근에 고친 실제 버그 (교훈만 — 재발 방지용)
 
+- **투자 포인트(thesis) 섹션만 유독 본문 초안이 자주 폐기됨**: `lib/ai/cards.ts`의 `isSupportedByEvidence`가 숫자를 콤마 포함 문자열 그대로 대조하고 있었는데, Gemini가 가끔 원문의 "16만5,000원"을 "16만 5000원"처럼 천단위 콤마 없이 다시 씀 — 값은 같은데 문자열이 달라서 "근거에 없는 숫자"로 오인돼 문단 전체가 폐기됨. 근거 수집 자체가 아니라 사후 검증의 오탐이었고, 실제로 5번 중 1번꼴로 재현됨(결정론적 버그 아님). 투자 포인트 섹션이 유독 자주 걸린 이유는 수주잔고·목표주가처럼 콤마 들어간 큰 숫자가 다른 섹션보다 많아서. **대조 전에 양쪽 다 콤마를 제거**해서 해결(`replace(/,/g, "")`). 디버깅할 땐 `buildEvidencePool`/`generateBodyDraft`/`validateBodyDraft`를 직접 호출하는 임시 스크립트로 같은 근거 풀에 대해 여러 번 생성해보면 재현/확인이 빠름(캐시 덕분에 DART/뉴스/웹 API는 다시 안 불림, Gemini만 호출됨).
 - **`report-editor.tsx` 스크롤 스파이/사이드바**: 좌측 목차를 `sticky top-0` + **`self-start`**로 둬야 한다 — `self-start` 없이 flex 기본 `align-items: stretch`를 쓰면 사이드바 박스가 콘텐츠 높이만큼 늘어나 버려서 sticky가 무의미해짐. 카드 자체의 `overflow-hidden`은 sticky를 깨지 않음(실제 스크롤은 문서 전체에서 일어나기 때문).
 - **AI 본문 초안이 거의 무작위로 폐기됨**: 검증 로직(`validateBodyDraft`)의 대조 텍스트가 `title`+`snippet`만 쓰고 있었는데, 프롬프트(`formatEvidenceList`)는 모델에게 `publishedAt`(날짜)까지 보여주고 있었다. 모델이 정당하게 인용한 날짜가 대조 대상에 없어서 문단 전체가 폐기됨 — **대조 텍스트에 `publishedAt`도 포함**해서 해결. 추가로 모델이 임의로 붙이는 `(근거 0, 6)` 같은 인용 표시가 숫자로 오인돼 폐기를 유발해서, 프롬프트에 "인용 표시 달지 마라"를 명시.
 - **뉴스 배너가 계속 같은 기사만 보임**: `search_cache`는 기본적으로 만료가 없다(의도적 — 근거 수집 캐시는 API 쿼터 보호용). 홈 배너용 `getHeadlines`만 `getCached`에 `maxAgeMs`(24시간)를 넘겨서 하루 단위로 새로고침되게 함.
