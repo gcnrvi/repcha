@@ -1,215 +1,213 @@
 # repcha — 기업분석 리포트 자동화
 
-**서비스명**: REPCHA (Report + 가챠). 근거 카드를 하나씩 뽑아 컨펌하는 흐름이 가챠에서 카드를 뽑는 경험과 닮았다는 데서 착안.
+**서비스명**: repcha (report + 가챠). 근거 카드를 하나씩 뽑아 컨펌하는 흐름이 가챠에서 카드를 뽑는 경험과 닮았다는 데서 착안.
+
+**이 문서는 세션이 바뀌어도 이어서 작업할 수 있게 진행 상황을 기록한다. 새 세션에서는 "진행 상황"과 "다음 세션에서 이어서 할 일"부터 읽을 것.**
+
+---
+
+## 진행 상황
+
+1단계(작성자 지원) 기능 구현 + 비주얼 디자인 전부 완료. 배포(10단계)만 남음.
+
+| # | 단계 | 상태 |
+| --- | --- | --- |
+| 1 | 셋업 (Next.js + Supabase + 패키지) | ✅ |
+| 2 | 마이그레이션 (테이블 + RLS) | ✅ |
+| 3 | Auth (이메일 매직링크) | ✅ |
+| 4 | DART 기업 118,675개 시딩 | ✅ |
+| 5 | 기업 검색 → 리포트 생성 | ✅ |
+| 6 | 리포트 편집 화면 (좌측 고정 목차 + 연속 스크롤) | ✅ |
+| 7 | 소스 어댑터 (DART/NewsAPI/SerpAPI) | ✅ |
+| 8 | 카드 생성 파이프라인 (Gemini + 검증 필터) | ✅ |
+| 9 | 컨펌 UI (승인/거절 토글) | ✅ |
+| — | 비주얼 디자인 패스 (전 파일) | ✅ |
+| — | AI 섹션 본문 초안 생성 | ✅ (프롬프트는 플레이스홀더) |
+| — | 홈 화면 (뉴스 배너 + 전역 헤더) | ✅ |
+| 10 | 배포 (Vercel) | ⬜ |
+
+**Supabase 프로젝트**: `mygxwizqaycbompihkdx` (`report-analysis` 조직, `ap-northeast-2`).
+
+**로컬 개발 서버**: `preview_start({name: "repcha-dev"})` → `cd repcha && npm run dev`. 직접 터미널에선 이 폴더에서 `npm run dev`.
+
+**표준 테스트 케이스**: 한국항공우주(KAI, `corp_code` `00309503`, `stock_code` `047810`). 기존 QA는 전부 이 기업으로 검증됨.
+
+---
+
+## 다음 세션에서 이어서 할 일
+
+1. **로그인 후 새 UI 시각 검증** — 아래 "인증 방식 전환 + 스크랩 기능" 섹션에서 만든 화면들(홈 닉네임 인사말/통계, 마이페이지 스크랩 목록, 근거 검토 스크랩/삭제 버튼)은 로그인이 필요해서 아직 브라우저로 못 봄. **사용자가 직접 로그인해서 스크린샷을 공유하는 방식**으로 검증.
+2. **기존 매직링크 계정 마이그레이션**: 비밀번호 인증으로 전환하면서 기존에 매직링크로 가입된 계정(비밀번호 없음)은 새 로그인 폼으로 들어올 수 없음 — 로그인 화면의 "비밀번호를 잊으셨나요?" 흐름으로 비밀번호를 한 번 설정해야 함.
+3. **`bodyFocus` 실제 프롬프트로 교체** — `lib/sections.ts`의 `bodyFocus` 4개 값은 전부 플레이스홀더. 형식이 정해지면 그 값만 교체하면 됨 (파이프라인은 이미 완성).
+4. **10단계 배포**: Vercel 프로젝트 생성 → GitHub 연결(사용자가 직접, OAuth 필요) → 환경변수 7개(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DART_API_KEY`, `GEMINI_API_KEY`, `NEWSAPI_KEY`, `SERPAPI_KEY`) 등록 → Supabase Auth Redirect URL에 배포 도메인의 `/auth/callback` 추가 → 배포된 URL에서 전체 플로우 1회 재확인.
+5. 배포 후 미니프로젝트 제출 템플릿(`../미니프로젝트3_정원하.md`) 채우기 — "환각 방지 3원칙"이 템플릿 4번 답, "데이터 모델의 설계 이유"가 5번 답으로 바로 쓸 수 있음.
+
+---
+
+## 인증 방식 전환 + 스크랩 기능 (이번 세션에서 추가)
+
+- **로그인/회원가입**: 매직링크 → 이메일+비밀번호로 전환. 회원가입 시 닉네임도 입력받아 `auth.users.raw_user_meta_data.nickname`에 저장(별도 `profiles` 테이블 없음). 이메일 인증(Confirm email)은 그대로 유지 — `signUp` 호출 시 Supabase가 자동으로 인증 메일 발송.
+- **비밀번호 재설정**: `login-form.tsx`에 "비밀번호를 잊으셨나요?" 흐름 추가 → `resetPasswordForEmail` → `/auth/callback?next=/auth/reset-password` → `app/auth/reset-password/page.tsx`에서 `updateUser({ password })`. 기존 매직링크 계정을 잠그지 않기 위해 필수로 추가함.
+- **홈 화면 로그인 패널**: 닉네임 인사말("{닉네임}님 반갑습니다 👋"), 통계 2종(내 리포트 개수, 스크랩한 뉴스/기사 개수), "마이페이지" 버튼(문구에서 "(내 리포트)" 제거) + `SignOutButton`을 같은 줄에 배치(높이는 같고 너비만 좁게 — `flex-1` vs `shrink-0`).
+- **스크랩 기능(신규)**: `scraps` 테이블(`user_id, title, url, source_label`, `unique(user_id, url)`) 추가. 홈 뉴스 배너(`news-banner.tsx`)와 리포트 편집의 근거(`report-editor.tsx`) 양쪽에 스크랩 토글 버튼. API는 `app/api/scraps/route.ts` (POST=추가/DELETE=취소, url 기준). 마이페이지에 스크랩 목록 섹션(`app/mypage/scrap-list.tsx`) 추가. "분석 리포트" 스크랩 카테고리 분리는 보류(현재는 뉴스/기사 스크랩 한 종류만).
+- **근거 검토 버그 수정**: "거절"은 `state='rejected'`로 바꾸기만 해서 검토 목록에 회색으로 남아있었음(DB에서 안 지워짐) — 요청대로 "삭제"로 이름을 바꾸고 `DELETE /api/cards/[id]`로 실제 `evidence_cards` 행을 삭제하도록 변경. "카드" 표기는 UI 문구에서 제거("근거 카드 검토" → "근거 검토").
+- **마이페이지 사이드바 재구성**: `app/mypage/page.tsx`(서버, 데이터 패칭)가 리포트/스크랩 패널 JSX를 만들어 `mypage-content.tsx`(클라이언트, 탭 상태만 관리)에 슬롯으로 넘기는 구조 — 서버 컴포넌트를 클라이언트 컴포넌트의 children/prop으로 넘기는 패턴. 탭: 내 정보(`profile-form.tsx` — 닉네임 수정은 `supabase.auth.updateUser({ data: { nickname } })`, 비밀번호 변경은 `updateUser({ password })`, 둘 다 현재 세션만으로 가능해 별도 API route 불필요) / 내 리포트 / 스크랩. 로그아웃 버튼은 사이드바 하단으로 이동.
+- **리포트 편집 "한눈에 보기" 모달**: `app/reports/[id]/overview-button.tsx` — 헤더 우측 상단 버튼, 클릭 시 페이지 이동 없이 모달을 띄우고 그 시점에 Supabase에서 섹션 body + 채택된(`state='accepted'`) 근거만 다시 조회해서 보고서처럼 쭉 읽는 뷰 + 섹션별 출처 링크를 보여줌. `ReportEditor`의 인메모리 상태를 공유하지 않고 매번 새로 쿼리하는 이유: 사용자가 요청한 게 "저장된 내용"이었고(초안 상태 노출 방지), 편집기 상태를 끌어올리는 것보다 훨씬 단순함.
+
+---
+
+## 실제로 만들면서 계획과 달라진 것들 (재발 방지용 — 이미 반영됨, 재작업 불필요)
+
+- **Next.js 16은 `middleware.ts`가 아니라 `proxy.ts`다.** 파일명/export 함수명만 다르고 API는 동일.
+- **DART `corpCode.xml`은 `new XMLParser({ parseTagValue: false })`로 파싱해야 한다** — 안 그러면 `fast-xml-parser`가 `corp_code`/`stock_code` 앞자리 0을 숫자로 변환해 날려버림 (`scripts/seed-companies.ts`).
+- **NewsAPI는 복합어를 암묵적 AND로 처리해 결과가 쉽게 0건이 된다** — `lib/sections.ts`의 `newsQuery`는 항상 기업명만 쓰고, 복합 키워드는 SerpAPI(`webQuery`)에만 쓴다.
+- **SerpAPI는 일반적인 검색어를 주면 옛날 기사가 상위에 잡힌다** — `lib/sources/serp.ts`의 `getWebResults`에 Google `tbs=qdr:` 최신성 필터 추가, 전 섹션 `webRecency: "m3"`(최근 3개월).
+- **`lib/sources/cache.ts`의 `setCached`는 upsert 에러를 `console.error`로 남긴다** (조용히 무시되던 버그 수정).
+
+---
 
 ## Context
 
-투자 리포트를 직접 작성해본 경험에서 출발한다. 산업 분석 → 기업 분석 → 투자·리스크 포인트 → 밸류에이션의 전 과정에서, 실제 시간을 잡아먹는 것은 **글쓰기가 아니라 정보를 찾고 확인하고 검증하는 일**이었다. 동시에 그렇게 완성된 리포트는 밀도가 너무 높아 개인 투자자가 결론만 얻기에도 시간이 걸린다.
+산업 분석 → 기업 분석 → 투자·리스크 포인트 → 밸류에이션 리포트를 직접 써본 경험에서 출발. 실제 시간을 잡아먹는 건 글쓰기가 아니라 **정보를 찾고 확인하고 검증하는 일**이다.
 
-따라서 이 서비스는 두 방향을 가진다.
-
-- **작성자 지원**: 최신 데이터(DART 공시·재무 + 웹/뉴스)를 끌어와 **출처가 붙은 근거 카드**로 만들고, 작성자가 컨펌한 것만 리포트에 반영한다.
-- **소비자 지원**: 완성된 리포트를 발행하면 공개 링크에서 **섹션별 요약 → 드릴다운** 구조로 개인 투자자가 결론부터 읽는다.
-
-두 방향 모두 **"긴 원문을 근거를 잃지 않고 압축한다"** 는 같은 엔진을 쓴다. 다만 한 번에 다 만들지 않는다. 이번 프로젝트에서는 **1단계는 작성자 지원만** 구현하고, 소비자 뷰는 2단계로 미룬다. 아키텍처와 테이블은 전체를 기준으로 미리 잡되, 코드는 1단계 범위만 쓴다.
+- **작성자 지원(1단계, 지금 구현된 범위)**: DART 공시·재무 + 웹/뉴스를 끌어와 출처가 붙은 근거 카드로 만들고, 작성자가 컨펌한 것만 리포트에 반영.
+- **소비자 지원(2단계, 미구현)**: 발행된 리포트를 공개 링크에서 섹션별 요약 → 드릴다운으로 읽음.
 
 ### 확정된 결정
 
-| 항목     | 결정                                                        |
-| ------ | --------------------------------------------------------- |
-| 스택     | Next.js + Supabase + Gemini API + Vercel                  |
-| 데이터 소스 | DART 오픈API(공시 목록 + 주요계정 재무) + NewsAPI(뉴스) + SerpAPI(웹 검색) |
-| 인증     | 1단계부터 Supabase Auth + RLS                                 |
-| 리포트 구조 | 5섹션 고정, **섹션 지정 후 수집**                                    |
-| 소비자 요약 | 섹션별 요약 + 드릴다운 (2단계)                                       |
-| 공유     | 발행 → 공개 링크 (2단계)                                          |
-| API 키  | DART / Gemini / NewsAPI / SerpAPI 전부 보유                   |
+| 항목 | 결정 |
+| --- | --- |
+| 스택 | Next.js 16 + Supabase + Gemini API + Vercel |
+| 데이터 소스 | DART 오픈API(공시+재무) + NewsAPI(뉴스) + SerpAPI(웹 검색) |
+| 인증 | Supabase Auth + RLS |
+| 리포트 구조 | 5섹션 고정 (industry/company/thesis/risk/valuation), 좌측 고정 목차 + 연속 스크롤 |
+| API 키 | DART / Gemini / NewsAPI / SerpAPI 전부 `.env.local` |
 
 ### 환각 방지 3원칙
 
-1. **출처 없는 근거는 저장 불가** — `evidence_cards.source_url`을 `NOT NULL`로. URL은 항상 소스 어댑터(코드)가 준 값만 쓴다. AI는 URL을 생성할 수 없고, 자기가 받은 근거의 **인덱스만** 지목한다.
-2. **숫자는 AI가 쓰지 않는다** — 매출·영업이익·증감률은 `lib/metrics/`에서 코드로 계산해 `numbers` JSONB에 넣는다. AI는 그 숫자에 대한 *해석*만 쓴다. 추가로 후처리 검증: AI가 낸 `claim` 문장에서 숫자 토큰을 정규식으로 추출해 **원자료 텍스트에 그 문자열이 없으면 카드를 폐기**한다.
-3. **카드 단위 컨펌 토글** — 생성된 카드는 기본 `pending`. 작성자가 출처를 확인하고 `accepted`로 바꾼 것만 섹션 본문에 노출된다.
+1. **출처 없는 근거는 저장 불가** — `evidence_cards.source_url`이 `NOT NULL`. URL은 항상 소스 어댑터(코드)가 준 값만 쓰고, AI는 받은 근거의 **인덱스만** 지목한다.
+2. **숫자는 AI가 쓰지 않는다** — 매출·영업이익 등은 `lib/metrics/finance.ts`가 코드로 계산해 `numbers` JSONB에 넣는다. AI가 쓰는 텍스트(카드 `claim`, 섹션 본문 초안) 속 숫자는 후처리 검증(`lib/ai/cards.ts`)에서 정규식으로 추출해 **원자료 텍스트에 없으면 폐기**한다.
+3. **카드 단위 컨펌 토글** — 생성된 카드는 기본 `pending`. 작성자가 `accepted`로 바꾼 것만 "채택된 근거"로 노출.
 
 ---
 
 ## 아키텍처
 
-데이터가 한 방향으로만 흐르게 한다. **AI는 반드시 소스 어댑터 뒤에 온다.** AI가 외부에서 직접 정보를 가져오는 경로는 만들지 않는다.
+**AI는 반드시 소스 어댑터 뒤에 온다.** AI가 외부에서 직접 정보를 가져오는 경로는 없다.
 
 ```
-[소스 어댑터]  →  [원자료 + URL]  →  [Gemini]  →  [검증 필터]  →  [pending 카드]  →  [사용자 컨펌]  →  [리포트]
- dart.ts                              요약만          숫자/출처
- serp.ts                              (URL 생성 X)     대조
+[소스 어댑터] → [원자료 + URL] → [Gemini] → [검증 필터] → [pending 카드] → [사용자 컨펌] → [리포트]
+                                → [Gemini] → [검증 필터] → [report_sections.body] (본문 초안, 같은 근거 풀 재사용)
 ```
 
+카드 검증: claim 속 숫자가 **그 근거 1개**의 원문에 있어야 함. 본문 초안 검증: 문단은 여러 근거를 종합하므로 **그 섹션 근거 풀 전체**(제목+스니펫+발행일) 텍스트와 대조.
+
+### 파일 구조
+
 ```
+proxy.ts                         Next 16 미들웨어 (middleware.ts 아님)
 app/
-  page.tsx                      로그인 / 내 리포트 목록
-  auth/callback/route.ts        Supabase Auth 콜백
-  companies/page.tsx            기업 검색 → 리포트 생성
-  reports/[id]/page.tsx         리포트 편집 (5섹션)
-  api/collect/route.ts          POST { sectionId } → 카드 생성
-  api/cards/[id]/route.ts       PATCH { state } → 승인/거절
+  layout.tsx                     전역 레이아웃, SiteHeader 삽입
+  site-header.tsx                전역 헤더 (로고 → "/" 링크 + "리포트 생성" 빨간 바), 모든 페이지 공통
+  globals.css                    디자인 토큰 (아래 표 참고)
+  page.tsx                       홈 랜딩 — 뉴스 배너(2/3) + 로그인/마이페이지 패널(1/3)
+  news-banner.tsx                뉴스 배너 캐러셀 (클라이언트, 5초 자동회전, line-clamp로 크기 고정, 이미지 좌측+텍스트 우측)
+  mypage/page.tsx                내 리포트 목록
+  login-form.tsx / sign-out-button.tsx
+  auth/callback/route.ts         Supabase Auth 콜백
+  auth/error/page.tsx
+  companies/page.tsx, company-search.tsx, actions.ts   기업 검색 → createReport(리포트+5섹션 동시 생성)
+  reports/[id]/page.tsx          리포트 편집 페이지 (서버 컴포넌트, 헤더 배너: 기업명·종목코드·상태 칩)
+  reports/[id]/report-editor.tsx 편집 UI (클라이언트) — 가장 복잡한 파일. 좌측 sticky 목차 + IntersectionObserver 스크롤스파이 + 우측 5섹션 항상 전체 펼침(접기 없음)
+  api/collect/route.ts           POST { sectionId } → 근거 카드 + 본문 초안 동시 생성(Promise.allSettled로 서로 독립 실패)
+  api/cards/[id]/route.ts        PATCH { state } → 승인/거절
 lib/
-  supabase/{client,server}.ts
-  sources/dart.ts               corpCode / list.json / fnlttSinglAcnt.json
-  sources/news.ts               NewsAPI 뉴스 수집 (+ DB 캐싱)
-  sources/serp.ts               SerpAPI 웹 검색 (+ DB 캐싱)
-  ai/gemini.ts                  Gemini 클라이언트 (structured output)
-  ai/cards.ts                   섹션별 프롬프트 + 응답 스키마 + 검증 필터
-  metrics/finance.ts            YoY, 영업이익률 등 코드 계산
-  sections.ts                   SECTION_KINDS + 섹션별 수집 전략 매핑
-scripts/seed-companies.ts       DART 전체 기업 목록 1회 적재
-supabase/migrations/0001_init.sql
+  supabase/{client,server,admin}.ts
+  sources/types.ts                SourceItem (title/url/sourceLabel/publishedAt/snippet/imageUrl?)
+  sources/cache.ts                getCached(provider, key, maxAgeMs?)/setCached — maxAgeMs 없으면 무제한 캐시
+  sources/dart.ts                 getFilings, getFinancials
+  sources/news.ts                 getNews(기업별 q검색, 무제한 캐시) + getHeadlines(홈배너용 qInTitle 검색, 24h TTL)
+  sources/serp.ts                 getWebResults (캐시+최신성 필터)
+  ai/gemini.ts                    Gemini 클라이언트
+  ai/cards.ts                     buildEvidencePool, generateCardDrafts/validateDrafts(카드), generateBodyDraft/validateBodyDraft(본문 초안)
+  metrics/finance.ts              buildValuationCards (AI 없이 코드 계산)
+  sections.ts                     SECTION_COLLECTION_PLANS (섹션별 aiFocus + bodyFocus)
+scripts/seed-companies.ts        DART 전체 기업 1회 적재
+supabase/migrations/             0001_init.sql(테이블+RLS), 0002_...(보안 린터 경고 해결)
 ```
 
-### 외부 API 사용 지점 (정확한 엔드포인트)
+### 외부 API
 
-**DART 오픈API** (`opendart.fss.or.kr`, 무료, 일 20,000회)
-
-- `GET /api/corpCode.xml` — zip 안에 `CORPCODE.xml`. 기업명↔`corp_code`(8자리)↔`stock_code`(6자리). **매 요청마다 받지 않고 `companies` 테이블에 1회 시딩**한다.
-- `GET /api/list.json?corp_code=&bgn_de=&end_de=` — 공시 목록. `report_nm`, `rcept_no`, `rcept_dt`, `flr_nm`.
-  - 공시 원문 링크: `https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept_no}` → 이게 카드의 `source_url`.
-- `GET /api/fnlttSinglAcnt.json?corp_code=&bsns_year=&reprt_code=` — 주요계정(매출액/영업이익/당기순이익/자산/부채/자본). `reprt_code`: `11013`(1Q) `11012`(반기) `11014`(3Q) `11011`(사업보고서). 응답에 `rcept_no`가 포함되므로 재무 카드도 원문 링크를 붙일 수 있다.
-  - 제약: 상장법인 + 2015년 이후. 비상장/구간 밖은 UI에서 "데이터 없음"으로 처리.
-
-**NewsAPI** (무료 월 250회, 뉴스 특화)
-
-- `GET https://newsapi.org/v2/everything?q=&language=ko` — `title`, `url`, `publishedAt`, `source.name`, `description`.
-- 최근 3개월 업계/기업 뉴스 수집용. `search_cache`에 저장해 중복 호출 방지.
-- 응답이 간단하고 한국어 지원 우수.
-
-**SerpAPI** (무료 월 100회, 웹 검색 전문)
-
-- `GET https://serpapi.com/search.json?engine=google&q=&hl=ko&gl=kr` — `title`, `link`, `date`, `source`, `snippet`.
-- NewsAPI로 못 잡는 산업 동향, 시황 분석, 공식 발표 등 웹 페이지 검색. 
-- **모든 호출을 `search_cache` 테이블에 저장**하고 정규화된 쿼리로 먼저 조회한다. 개발 중 같은 검색을 반복해도 쿼터를 태우지 않는다.
-- 스니펫만 오므로 기사 본문 깊이는 얕다 → 3단계에서 URL 본문 fetch로 보강.
-
-**하이브리드 전략**: 섹션별로 뉴스/웹을 구분 — 뉴스 쿼리는 NewsAPI(더 많은 할당량), 특정 키워드 웹 검색은 SerpAPI(정확도).
-
-**Gemini** (`gemini-2.5-flash`, `@google/genai`)
-
-- `responseMimeType: "application/json"` + `responseSchema`로 구조화 출력을 강제한다. 카드마다 `evidence_index`(입력 근거 배열의 인덱스)를 반드시 내게 해서, 서버가 그 인덱스로 URL을 붙인다. **모델이 URL 문자열을 내는 경로가 없다.**
+- **DART** (`opendart.fss.or.kr`, 무료 일 20,000회): `/api/list.json`(공시 목록), `/api/fnlttSinglAcnt.json`(주요계정, 연결 우선 + 최신 분기부터 순서대로 시도), `/api/corpCode.xml`(시딩 전용).
+- **NewsAPI** (`lib/sources/news.ts`): `/v2/everything?q=`(기업별, 캐시 무제한) / `?qInTitle=`(홈 배너, 캐시 24h — 본문 전체 검색은 관련 없는 기사가 섞여서 제목 검색으로 좁힘).
+- **SerpAPI** (무료 월 100회): `?tbs=qdr:{recency}`. 캐시 키에 recency 포함.
+- **Gemini** (`gemini-2.5-flash`): `responseMimeType: "application/json"` + `responseSchema`로 구조 강제. 스키마에 URL/자유 숫자 필드가 없어서 모델이 생성할 수 없음.
 
 ---
 
 ## 데이터 모델 (`supabase/migrations/0001_init.sql`)
 
-전체 로드맵 기준으로 한 번에 잡는다. 2단계 이후에 쓸 컬럼(`public_slug`, `summary`)도 지금 만들어 두어 마이그레이션 재작업을 없앤다.
-
 ```sql
--- DART 전체 기업 목록. 시딩 전용, 일반 사용자는 읽기만.
-companies (
-  id uuid pk, corp_code text unique, corp_name text,
-  stock_code text null, updated_at timestamptz
-)
--- corp_name 에 pg_trgm GIN 인덱스 (기업명 부분검색용)
-
-reports (
-  id uuid pk, user_id uuid → auth.users, company_id uuid → companies,
-  title text, status text default 'draft',   -- draft | published
-  public_slug text unique null,              -- 2단계 발행용
-  created_at, updated_at
-)
-
-report_sections (
-  id uuid pk, report_id uuid → reports,
-  kind text,        -- industry | company | thesis | risk | valuation
-  position int,
-  body text default '',   -- 작성자가 직접 쓰는 마크다운
-  summary text null,      -- 3단계 소비자용 섹션 요약
-  unique (report_id, kind)
-)
-
-evidence_cards (
-  id uuid pk, section_id uuid → report_sections,
-  claim text not null,
-  source_type text,          -- dart_filing | dart_financial | web
-  source_title text,
-  source_url text NOT NULL,  -- ★ 원칙 1을 DB 제약으로 강제
-  source_published_at date null,
-  numbers jsonb null,        -- ★ 원칙 2: 코드가 계산한 값만
-  state text default 'pending',  -- ★ 원칙 3: pending | accepted | rejected
-  created_at
-)
-
-search_cache (
-  id uuid pk, provider text, cache_key text, payload jsonb, fetched_at,
-  unique (provider, cache_key)
-)
+companies (id, corp_code unique, corp_name, stock_code null, updated_at)
+reports (id, user_id → auth.users, company_id → companies, title, status default 'draft', public_slug null, created_at, updated_at)
+report_sections (id, report_id → reports, kind, position, body default '', summary null, unique(report_id, kind))
+evidence_cards (id, section_id → report_sections, claim, source_type, source_title,
+  source_url NOT NULL, source_published_at null, numbers jsonb null, state default 'pending', created_at)
+search_cache (id, provider, cache_key, payload jsonb, fetched_at, unique(provider, cache_key))
 ```
 
-**RLS**: `reports`는 `user_id = auth.uid()`. `report_sections`/`evidence_cards`는 부모 `reports`로 조인해 소유권 확인. `companies`는 인증 사용자 전체 읽기 허용, 쓰기는 service role만. `search_cache`는 service role만.
+**RLS**: `reports`는 `user_id = auth.uid()`. `report_sections`/`evidence_cards`는 부모 `reports`로 조인해 소유권 확인. `companies`는 인증 사용자 전체 읽기, 쓰기는 service role만. `search_cache`도 service role 전용. 계정 간 교차 접근 테스트로 검증됨(404).
 
-**설계 이유** (템플릿 5번용): 리포트 본문(`body`)과 근거(`evidence_cards`)를 분리한 게 핵심이다. 근거는 출처·상태·숫자를 가진 독립 레코드여야 컨펌 토글과 출처 추적이 가능하고, 본문은 작성자의 글로 남는다. 한 테이블에 텍스트로 합치면 이 둘이 섞여 검증이 불가능해진다.
+**설계 이유**: 본문(`body`)과 근거(`evidence_cards`)를 분리 — 근거는 출처·상태·숫자를 가진 독립 레코드여야 컨펌 토글과 출처 추적이 가능하고, 본문은 (AI 초안이든 사람이 고친 것이든) 하나의 자유 텍스트로 남는다.
 
 ---
 
 ## 섹션별 수집 전략 (`lib/sections.ts`)
 
-"섹션 지정 후 수집"의 실체. 섹션마다 **어떤 소스를 쓰고 어떤 관점으로 요약하는지**가 다르다.
+| 섹션 | DART 공시 | 웹 검색어 | AI 관점 (aiFocus/bodyFocus) |
+| --- | --- | --- | --- |
+| industry 산업 분석 | ✗ | `{기업명} 산업 전망` | 산업 동향·정책·전방 수요 |
+| company 기업 분석 | ✓ | `{기업명} 사업 현황` | 사업 구조·최근 공시 이벤트 |
+| thesis 투자 포인트 | ✓ | `{기업명} 수주 계약` | 성장 동인·신규 수주 |
+| risk 리스크 | ✓ | `{기업명} 리스크` | 실적 하회·환율·원가·계약변경 |
+| valuation 밸류에이션 | — | — | AI 미사용, 코드로 매출/영업이익/YoY/영업이익률 계산 |
 
-| 섹션 | 소스 | 수집 관점 |
-| --- | --- | --- |
-| `industry` 산업 분석 | SerpAPI | 최근 3개월 산업 동향·정책·전방 수요 |
-| `company` 기업 분석 | DART 공시 목록 + SerpAPI | 사업 구조, 최근 공시 이벤트 |
-| `thesis` 투자 포인트 | SerpAPI + DART 공시 목록 | 성장 동인, 수주·계약 |
-| `risk` 리스크 | SerpAPI + DART 공시 목록 | 실적 하회, 환율·원가, 계약 변경 |
-| `valuation` 밸류에이션 | DART 주요계정 | **숫자 카드만** — 재무 추이 + 코드 계산 지표 |
-
-`valuation`은 1단계에서 AI 요약 없이 숫자 카드만 만든다. PER/PBR·피어 비교는 주가 데이터가 필요하고 DART에 없으므로 4단계로 미룬다. (섹션 자체는 지금 존재하고 작성자가 직접 쓸 수 있다.)
+`bodyFocus`(본문 초안용 지시문)는 4개 AI 섹션 전부 **플레이스홀더 상태** — 실제 형식이 정해지면 이 값만 교체.
 
 ---
 
-## 1단계 작업 순서
+## UI 디자인 시스템
 
-각 단계가 끝날 때마다 화면에서 확인 가능한 상태를 유지한다.
+시맨틱 토큰만 쓰고 컴포넌트에 `dark:` variant 없음 — 다크모드는 `globals.css`에서 토큰 값만 갈라짐(OS `prefers-color-scheme` 자동 감지).
 
-1. **셋업** — `create-next-app` (TS, App Router, Tailwind). Supabase 프로젝트 생성. `.env.local`에 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DART_API_KEY`, `GEMINI_API_KEY`, `SERPAPI_KEY`.
-2. **마이그레이션** — `0001_init.sql` 작성 후 적용. 테이블 + 인덱스 + RLS 정책.
-3. **Auth** — 이메일 매직링크. `app/page.tsx`(로그인/리포트 목록), `auth/callback/route.ts`.
-4. **기업 시딩** — `scripts/seed-companies.ts`로 `corpCode.xml` 다운로드 → unzip → XML 파싱 → `companies` upsert (service role).
-5. **기업 검색 → 리포트 생성** — `companies/page.tsx`. 기업 선택 시 `reports` 1행 + `report_sections` 5행을 함께 생성.
-6. **리포트 편집 화면** — `reports/[id]/page.tsx`. 5섹션 아코디언. 각 섹션에 마크다운 textarea(자동 저장) + "근거 수집" 버튼 + 카드 목록.
-7. **소스 어댑터** — `lib/sources/dart.ts`, `lib/sources/serp.ts`. AI 없이 순수 fetch + 정규화. `serp.ts`는 `search_cache`를 먼저 조회.
-8. **카드 생성 파이프라인** — `api/collect/route.ts`: 섹션 kind → 소스 호출 → 원자료 배열 구성 → `lib/ai/cards.ts`로 Gemini structured output → **검증 필터**(출처 인덱스 유효성 + 숫자 대조) → `pending` 카드 insert. `valuation`은 AI를 건너뛰고 `lib/metrics/finance.ts` 결과를 바로 카드로.
-9. **컨펌 UI** — 카드별 승인/거절 토글(`api/cards/[id]`). 승인된 카드만 섹션 본문 아래 "채택된 근거"로 표시. 출처 링크는 새 탭.
-10. **배포** — Vercel 연결, 환경변수 등록, Supabase Auth redirect URL에 배포 도메인 추가.
+| 토큰 | 역할 | 라이트 | 다크 |
+| --- | --- | --- | --- |
+| `paper` | 페이지 배경 | `#F7F8FA` | `#14100E` |
+| `surface` | 카드/입력창 배경 | `#FFFFFF` | `#1E1815` |
+| `surface-hover` | hover | `#EEF0F3` | `#271F1B` |
+| `ink`/`ink-muted`/`ink-faint` | 텍스트 (기본/보조/3차) | `#191512`/`#6B5F5B`/`#9C908B` | `#F2EDEA`/`#B3A6A1`/`#7D716C` |
+| `line`/`line-strong` | 테두리 | `#E7E1DE`/`#D3C9C5` | `#362D29`/`#493D38` |
+| `brand`/`brand-strong` | 메인 컬러(워드마크·주요버튼·활성탭) | `#9C2E2E`/`#7A2422` | `#C24A47`/`#D66562` |
+| `accepted`/`-bg`/`-border` | 채택된 근거 (초록) | `#1F8A5F`/`#EAF7F0`/`#BFE3D0` | `#4BBE8A`/`#12261C`/`#285C41` |
+| `rejected`/`-bg`/`-border` | 거절된 근거 (회색조) | `#6B7280`/`#F1F1F3`/`#DADDE2` | `#94A3AE`/`#201C1A`/`#362E2A` |
+| `danger` | 에러 (주황 — 브랜드 빨강과 안 겹치게) | `#C2410C` | `#F0883E` |
+| `link`/`link-hover` | 출처 링크 | `#3B5BA6`/`#2D477F` | `#7DA3E0`/`#9CBBE8` |
+
+**레이아웃 원칙**: 페이지 컨테이너는 `max-w` 캡 없이 `w-full` + 고정 패딩(화면 폭에 맞춰 꽉 채움, 검색 인풋 등 일부 내부 요소만 `max-w-md`로 좁게 유지). 주요 페이지(홈/마이페이지/기업검색/리포트편집)는 `overflow-hidden rounded-xl border bg-surface` 카드 + 상단 배너(제목/메타, `border-b`) 구조. 폰트는 Geist Sans/Mono + 한글 폴백(`"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR"`), Mono는 종목코드·숫자 배지 등 코드성 텍스트에만.
 
 ---
 
-## 이후 로드맵 (지금 구현하지 않음)
+## 최근에 고친 실제 버그 (교훈만 — 재발 방지용)
 
-- **2단계** — 발행 + 공개 링크(`public_slug`), 소비자 뷰: 섹션별 요약 → 드릴다운. RLS에 `status = 'published'` 공개 읽기 정책 추가. **+ 캐시 TTL 추가**: `search_cache.fetched_at`을 확인해 24시간 이상 된 캐시는 새로 갱신하도록.
-- **3단계** — DART 공시 원문(`document.xml`) 파싱: zip 해제 → XML → 섹션 추출 → 청킹. 기사 URL 본문 fetch로 SerpAPI 스니펫 보강.
+- **`report-editor.tsx` 스크롤 스파이/사이드바**: 좌측 목차를 `sticky top-0` + **`self-start`**로 둬야 한다 — `self-start` 없이 flex 기본 `align-items: stretch`를 쓰면 사이드바 박스가 콘텐츠 높이만큼 늘어나 버려서 sticky가 무의미해짐. 카드 자체의 `overflow-hidden`은 sticky를 깨지 않음(실제 스크롤은 문서 전체에서 일어나기 때문).
+- **AI 본문 초안이 거의 무작위로 폐기됨**: 검증 로직(`validateBodyDraft`)의 대조 텍스트가 `title`+`snippet`만 쓰고 있었는데, 프롬프트(`formatEvidenceList`)는 모델에게 `publishedAt`(날짜)까지 보여주고 있었다. 모델이 정당하게 인용한 날짜가 대조 대상에 없어서 문단 전체가 폐기됨 — **대조 텍스트에 `publishedAt`도 포함**해서 해결. 추가로 모델이 임의로 붙이는 `(근거 0, 6)` 같은 인용 표시가 숫자로 오인돼 폐기를 유발해서, 프롬프트에 "인용 표시 달지 마라"를 명시.
+- **뉴스 배너가 계속 같은 기사만 보임**: `search_cache`는 기본적으로 만료가 없다(의도적 — 근거 수집 캐시는 API 쿼터 보호용). 홈 배너용 `getHeadlines`만 `getCached`에 `maxAgeMs`(24시간)를 넘겨서 하루 단위로 새로고침되게 함.
+- **뉴스 배너 이미지가 안 보임**: `SourceItem`에 애초에 이미지 필드가 없어서 NewsAPI의 `urlToImage`를 버리고 있었음 — `imageUrl` 필드 추가로 해결. (참고: 캐시에 이미지 필드 추가 전 데이터가 남아있으면 새 필드가 안 보이니, 스키마 바뀐 캐시는 수동으로 지워야 할 때가 있음.)
+
+---
+
+## 이후 로드맵 (구현 안 함, 참고용)
+
+- **2단계** — 발행 + 공개 링크(`public_slug`), 소비자 뷰(같은 좌측 목차 컴포넌트를 펼침 기본값만 바꿔 재사용). RLS에 `status='published'` 공개 읽기 정책. 근거 수집 캐시(`search_cache`)에도 TTL 도입.
+- **3단계** — DART 공시 원문(`document.xml`) 파싱, 기사 URL 본문 fetch로 SerpAPI 스니펫 보강.
 - **4단계** — 밸류에이션: 주가 연동, PER/PBR 산출, 피어 비교.
-
-### 검색 API 전환 가능성
-
-현재 `lib/sources/serp.ts`는 SerpAPI를 호출합니다. **다른 API로 바꾸려면:**
-
-응답 포맷이 같은 경우 (Google Custom Search, NewsAPI 등):
-- `serp.ts` 파일의 호출 부분만 수정 → 매핑 로직은 그대로 사용 가능
-
-응답 포맷이 다른 경우 (Bing Search 등):
-- `serp.ts` 내 응답 매핑 로직도 함께 수정 필요
-- `title`, `link`, `date`, `source`, `snippet` 필드를 새 API 응답에서 추출하는 부분
-
-1단계에서는 SerpAPI로 진행하고, 필요하면 2~3단계에서 전환을 검토.
-
----
-
-## 검증
-
-표준 테스트 케이스는 **한국항공우주(KAI)** 로 한다. 이미 직접 쓴 리포트가 있어 AI 결과의 사실성을 눈으로 대조할 수 있다.
-
-1. **시딩** — `select count(*) from companies` 가 10만 건 내외. `corp_name ilike '%한국항공우주%'` 로 `corp_code`·`stock_code`(047810) 확인.
-2. **소스 어댑터 단독** — 스크립트로 `dart.ts`의 공시 목록·주요계정을 KAI로 호출해 JSON을 눈으로 확인. `serp.ts`를 2회 연속 호출해 두 번째가 캐시에서 오는지(SerpAPI 쿼터 미소모) 확인.
-3. **인증/RLS** — 계정 A로 리포트 생성 후, 계정 B로 그 리포트 URL에 접근해 차단되는지 확인.
-4. **원칙 1** — 생성된 카드 전체에 `source_url`이 있고, 링크를 눌러 실제 DART 공시/기사가 열리는지. `source_url`을 비운 insert를 직접 시도해 DB가 거부하는지.
-5. **원칙 2** — 프롬프트를 일시적으로 느슨하게 해서 AI가 숫자를 쓰게 만든 뒤, 검증 필터가 원자료에 없는 숫자를 가진 카드를 폐기하는지 로그로 확인. 되돌린다.
-6. **원칙 3** — 수집 직후 카드가 전부 `pending`이고 섹션 본문에 노출되지 않는지. 승인하면 나타나고, 거절하면 사라지는지.
-7. **품질 대조** — `risk` 섹션을 KAI로 수집해서, 나온 카드들이 실제 리포트의 리스크 포인트(1Q26 영업이익 컨센서스 하회, 예정원가 조정, 환율)와 겹치는지 확인. 겹치면 프롬프트가 작동하는 것이고, 안 겹치면 섹션별 관점 문구를 조정한다.
-8. **배포** — Vercel URL에서 로그인 → 기업 검색 → 리포트 생성 → 수집 → 컨펌 전체 플로우를 다시 1회 통과.
