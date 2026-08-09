@@ -18,6 +18,12 @@ export function SiteHeader() {
         >
           리포트 생성
         </Link>
+        <Link
+          href="/about"
+          className="rounded px-3 py-1.5 text-sm font-medium text-on-fill hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-on-fill"
+        >
+          서비스 소개
+        </Link>
       </nav>
     </div>
   );

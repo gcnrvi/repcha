@@ -8,23 +8,24 @@
 
 ## 진행 상황
 
-1단계(작성자 지원) 기능 구현 + 비주얼 디자인 전부 완료. 배포(10단계)만 남음.
+1단계(작성자 지원) 기능 구현 + 비주얼 디자인 전부 완료. 배포(10단계) 마무리 중.
 
 | # | 단계 | 상태 |
 | --- | --- | --- |
 | 1 | 셋업 (Next.js + Supabase + 패키지) | ✅ |
 | 2 | 마이그레이션 (테이블 + RLS) | ✅ |
-| 3 | Auth (이메일 매직링크) | ✅ |
+| 3 | Auth (이메일 매직링크 → 비밀번호+닉네임으로 전환) | ✅ |
 | 4 | DART 기업 118,675개 시딩 | ✅ |
 | 5 | 기업 검색 → 리포트 생성 | ✅ |
 | 6 | 리포트 편집 화면 (좌측 고정 목차 + 연속 스크롤) | ✅ |
 | 7 | 소스 어댑터 (DART/NewsAPI/SerpAPI) | ✅ |
 | 8 | 카드 생성 파이프라인 (Gemini + 검증 필터) | ✅ |
-| 9 | 컨펌 UI (승인/거절 토글) | ✅ |
+| 9 | 컨펌 UI (승인/삭제 토글) | ✅ |
 | — | 비주얼 디자인 패스 (전 파일) | ✅ |
 | — | AI 섹션 본문 초안 생성 | ✅ (프롬프트는 플레이스홀더) |
-| — | 홈 화면 (뉴스 배너 + 전역 헤더) | ✅ |
-| 10 | 배포 (Vercel) | ⬜ |
+| — | 홈 화면 (뉴스 배너 + 전역 헤더 + 통계) | ✅ |
+| — | 마이페이지 사이드바 + 스크랩 기능 | ✅ |
+| 10 | 배포 (Vercel) | 🔄 GitHub 푸시 완료, Vercel 프로젝트 설정 중 (아래 "배포 진행 기록" 참고) |
 
 **Supabase 프로젝트**: `mygxwizqaycbompihkdx` (`report-analysis` 조직, `ap-northeast-2`).
 
@@ -36,11 +37,12 @@
 
 ## 다음 세션에서 이어서 할 일
 
-1. **로그인 후 새 UI 시각 검증** — 아래 "인증 방식 전환 + 스크랩 기능" 섹션에서 만든 화면들(홈 닉네임 인사말/통계, 마이페이지 스크랩 목록, 근거 검토 스크랩/삭제 버튼)은 로그인이 필요해서 아직 브라우저로 못 봄. **사용자가 직접 로그인해서 스크린샷을 공유하는 방식**으로 검증.
+1. **배포 마무리 확인** — Framework Preset을 Next.js로 고친 뒤 재배포한 결과가 정상인지 확인 필요(아래 "배포 진행 기록" 참고). 정상이면:
+   - Supabase 대시보드 → Authentication → URL Configuration에서 Redirect URL에 `https://repcha.vercel.app/auth/callback`(및 `/**` 와일드카드 or `/auth/reset-password`도) 추가 — 이거 없으면 배포 환경에서 회원가입 인증 메일/비밀번호 재설정 링크가 로컬로 리다이렉트되거나 실패함.
+   - 배포된 URL에서 회원가입 → 이메일 인증 → 로그인 → 리포트 생성 → 근거 수집까지 전체 플로우 1회 재확인.
 2. **기존 매직링크 계정 마이그레이션**: 비밀번호 인증으로 전환하면서 기존에 매직링크로 가입된 계정(비밀번호 없음)은 새 로그인 폼으로 들어올 수 없음 — 로그인 화면의 "비밀번호를 잊으셨나요?" 흐름으로 비밀번호를 한 번 설정해야 함.
 3. **`bodyFocus` 실제 프롬프트로 교체** — `lib/sections.ts`의 `bodyFocus` 4개 값은 전부 플레이스홀더. 형식이 정해지면 그 값만 교체하면 됨 (파이프라인은 이미 완성).
-4. **10단계 배포**: Vercel 프로젝트 생성 → GitHub 연결(사용자가 직접, OAuth 필요) → 환경변수 7개(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DART_API_KEY`, `GEMINI_API_KEY`, `NEWSAPI_KEY`, `SERPAPI_KEY`) 등록 → Supabase Auth Redirect URL에 배포 도메인의 `/auth/callback` 추가 → 배포된 URL에서 전체 플로우 1회 재확인.
-5. 배포 후 미니프로젝트 제출 템플릿(`../미니프로젝트3_정원하.md`) 채우기 — "환각 방지 3원칙"이 템플릿 4번 답, "데이터 모델의 설계 이유"가 5번 답으로 바로 쓸 수 있음.
+4. 미니프로젝트 제출 템플릿(`../미니프로젝트3_정원하.md`)은 이번 세션에서 작성 완료 — 배포 주소가 최종 확정되면 "0. 기본 정보"의 배포 주소만 다시 확인.
 
 ---
 
@@ -53,6 +55,15 @@
 - **근거 검토 버그 수정**: "거절"은 `state='rejected'`로 바꾸기만 해서 검토 목록에 회색으로 남아있었음(DB에서 안 지워짐) — 요청대로 "삭제"로 이름을 바꾸고 `DELETE /api/cards/[id]`로 실제 `evidence_cards` 행을 삭제하도록 변경. "카드" 표기는 UI 문구에서 제거("근거 카드 검토" → "근거 검토").
 - **마이페이지 사이드바 재구성**: `app/mypage/page.tsx`(서버, 데이터 패칭)가 리포트/스크랩 패널 JSX를 만들어 `mypage-content.tsx`(클라이언트, 탭 상태만 관리)에 슬롯으로 넘기는 구조 — 서버 컴포넌트를 클라이언트 컴포넌트의 children/prop으로 넘기는 패턴. 탭: 내 정보(`profile-form.tsx` — 닉네임 수정은 `supabase.auth.updateUser({ data: { nickname } })`, 비밀번호 변경은 `updateUser({ password })`, 둘 다 현재 세션만으로 가능해 별도 API route 불필요) / 내 리포트 / 스크랩. 로그아웃 버튼은 사이드바 하단으로 이동.
 - **리포트 편집 "한눈에 보기" 모달**: `app/reports/[id]/overview-button.tsx` — 헤더 우측 상단 버튼, 클릭 시 페이지 이동 없이 모달을 띄우고 그 시점에 Supabase에서 섹션 body + 채택된(`state='accepted'`) 근거만 다시 조회해서 보고서처럼 쭉 읽는 뷰 + 섹션별 출처 링크를 보여줌. `ReportEditor`의 인메모리 상태를 공유하지 않고 매번 새로 쿼리하는 이유: 사용자가 요청한 게 "저장된 내용"이었고(초안 상태 노출 방지), 편집기 상태를 끌어올리는 것보다 훨씬 단순함.
+
+---
+
+## 10단계 배포 진행 기록
+
+- **GitHub 푸시**: 저장소(`gcnrvi/repcha`, 퍼블릭)에 초기 스캐폴딩 커밋(`f52627e`) 이후 실제 앱 코드가 한 번도 커밋된 적이 없었음 — 여러 세션에 걸쳐 만든 기능이 전부 로컬 워킹 트리에만 있었음. `994a7c1` 커밋으로 전부 커밋+푸시 완료. `.env.local`은 `.gitignore`의 `.env*` 규칙으로 안전하게 제외됨(확인 완료, 실제 키 값은 커밋되지 않음).
+- **저장소 구조 주의**: git 루트가 `repcha/`가 아니라 그 상위 폴더(`기업 분석 자동화 프로젝트/`)라서, Vercel 프로젝트 생성 시 **Root Directory를 `repcha`로 지정해야 함**.
+- **겪은 문제 — Framework Preset이 Root Directory보다 먼저 고정됨**: 프로젝트를 처음 만들 때 Root Directory를 안 바꾼 채로 진행해서, Vercel이 그 시점에 저장소 루트에는 `package.json`이 없는 걸 보고 Framework Preset을 자동으로 "Other"(정적 사이트 취급)로 잡아버림. 이후 Root Directory만 `repcha`로 고쳐도 Framework Preset은 자동으로 안 바뀌어서, 빌드가 실제 Next.js 빌드 없이 수십 초 만에 "Ready"로 끝나고 배포 도메인 접속 시 Vercel 엣지 레벨 `404: NOT_FOUND`가 뜸(Next.js 자체 404 페이지가 아님 — 라우팅 대상 자체가 없다는 뜻). **Root Directory와 Framework Preset(Settings → Build and Deployment)을 둘 다 확인해야 하고, 세팅을 바꾼 뒤에는 반드시 수동으로 Redeploy(Use existing Build Cache 해제)해야 반영됨** — 설정만 바꾼다고 기존 배포가 다시 빌드되지 않음.
+- **남은 것**: 위 조치 후 재배포 결과 확인 → Supabase Auth Redirect URL 등록 → 전체 플로우 재확인 (진행 상황 표의 10단계 참고).
 
 ---
 
