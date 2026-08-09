@@ -129,7 +129,12 @@ function extractNumberTokens(text: string): string[] {
 }
 
 function isSupportedByEvidence(claim: string, evidenceText: string): boolean {
-  return extractNumberTokens(claim).every((n) => evidenceText.includes(n));
+  // Gemini가 "16만5,000원"을 "16만 5000원"처럼 천단위 콤마 없이 다시 쓰는 경우가 있다.
+  // 값 자체는 원문과 같으므로 콤마 유무 차이로 통째로 폐기하지 않도록 비교 전에 콤마를 없앤다.
+  const normalizedEvidence = evidenceText.replace(/,/g, "");
+  return extractNumberTokens(claim).every((n) =>
+    normalizedEvidence.includes(n.replace(/,/g, "")),
+  );
 }
 
 function parsePublishedAt(raw: string | null): string | null {
