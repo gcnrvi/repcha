@@ -83,6 +83,14 @@ export async function POST(request: Request) {
       ),
     ]);
 
+    // allSettled는 실패를 조용히 삼키므로, 원인 없이 "카드 0개"만 보이는 걸 막기 위해 반드시 로그를 남긴다.
+    if (cardsResult.status === "rejected") {
+      console.error(`generateCardDrafts 실패 (section=${sectionId}, kind=${kind}):`, cardsResult.reason);
+    }
+    if (bodyResult.status === "rejected") {
+      console.error(`generateBodyDraft 실패 (section=${sectionId}, kind=${kind}):`, bodyResult.reason);
+    }
+
     const validated = cardsResult.status === "fulfilled" ? cardsResult.value : [];
     const bodyDraft = bodyResult.status === "fulfilled" ? bodyResult.value || null : null;
 

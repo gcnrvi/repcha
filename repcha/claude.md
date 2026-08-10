@@ -182,8 +182,8 @@ lib/
   sources/types.ts                SourceItem (title/url/sourceLabel/publishedAt/snippet/imageUrl?)
   sources/cache.ts                getCached(provider, key, maxAgeMs?)/setCached — maxAgeMs 없으면 무제한 캐시
   sources/dart.ts                 getFilings, getFinancials
-  sources/news.ts                 getNews(기업별 q검색, 무제한 캐시) + getHeadlines(홈배너용 qInTitle 검색, 24h TTL)
-  sources/serp.ts                 getWebResults (캐시+최신성 필터)
+  sources/news.ts                 getNews(기업별 q검색, 무제한 캐시)
+  sources/serp.ts                 getWebResults (캐시+최신성 필터) + getHeadlines(홈배너용 Google 뉴스 tbm=nws, og:image 보강, KST 자정 기준 하루 1회 캐시)
   ai/gemini.ts                    Gemini 클라이언트
   ai/cards.ts                     buildEvidencePool, generateCardDrafts/validateDrafts(카드), generateBodyDraft/validateBodyDraft(본문 초안)
   metrics/finance.ts              buildValuationCards (AI 없이 코드 계산)
