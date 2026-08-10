@@ -8,7 +8,7 @@
 
 ## 진행 상황
 
-1단계(작성자 지원) 기능 구현 + 비주얼 디자인 전부 완료. 배포(10단계) 마무리 중.
+1단계(작성자 지원) 기능 구현 + 비주얼 디자인 + 배포 전부 완료. 미니프로젝트 제출 자료(문서+스크린샷+코드 zip)까지 준비 완료.
 
 | # | 단계 | 상태 |
 | --- | --- | --- |
@@ -25,7 +25,8 @@
 | — | AI 섹션 본문 초안 생성 | ✅ (프롬프트는 플레이스홀더) |
 | — | 홈 화면 (뉴스 배너 + 전역 헤더 + 통계) | ✅ |
 | — | 마이페이지 사이드바 + 스크랩 기능 | ✅ |
-| 10 | 배포 (Vercel) | 🔄 GitHub 푸시 완료, Vercel 프로젝트 설정 중 (아래 "배포 진행 기록" 참고) |
+| — | 서비스 소개 페이지 (`/about`) + 헤더 네비 순서 | ✅ |
+| 10 | 배포 (Vercel) | ✅ `https://repcha.vercel.app` 정상 접속 확인 완료 (아래 "배포 진행 기록" 참고). Supabase Auth Redirect URL 등록만 아직 안 함(다음 세션 할 일 참고) |
 
 **Supabase 프로젝트**: `mygxwizqaycbompihkdx` (`report-analysis` 조직, `ap-northeast-2`).
 
@@ -37,12 +38,10 @@
 
 ## 다음 세션에서 이어서 할 일
 
-1. **배포 마무리 확인** — Framework Preset을 Next.js로 고친 뒤 재배포한 결과가 정상인지 확인 필요(아래 "배포 진행 기록" 참고). 정상이면:
-   - Supabase 대시보드 → Authentication → URL Configuration에서 Redirect URL에 `https://repcha.vercel.app/auth/callback`(및 `/**` 와일드카드 or `/auth/reset-password`도) 추가 — 이거 없으면 배포 환경에서 회원가입 인증 메일/비밀번호 재설정 링크가 로컬로 리다이렉트되거나 실패함.
-   - 배포된 URL에서 회원가입 → 이메일 인증 → 로그인 → 리포트 생성 → 근거 수집까지 전체 플로우 1회 재확인.
+1. **Supabase Auth Redirect URL 등록 (아직 안 함)** — Supabase 대시보드 → Authentication → URL Configuration에서 Redirect URL에 `https://repcha.vercel.app/auth/callback`(및 `/auth/reset-password`도) 추가 필요. 이거 없으면 배포 환경에서 회원가입 인증 메일/비밀번호 재설정 링크가 로컬(`localhost`)로 리다이렉트되거나 실패함 — 로컬 개발 중엔 안 드러나는 문제라 놓치기 쉬움.
 2. **기존 매직링크 계정 마이그레이션**: 비밀번호 인증으로 전환하면서 기존에 매직링크로 가입된 계정(비밀번호 없음)은 새 로그인 폼으로 들어올 수 없음 — 로그인 화면의 "비밀번호를 잊으셨나요?" 흐름으로 비밀번호를 한 번 설정해야 함.
 3. **`bodyFocus` 실제 프롬프트로 교체** — `lib/sections.ts`의 `bodyFocus` 4개 값은 전부 플레이스홀더. 형식이 정해지면 그 값만 교체하면 됨 (파이프라인은 이미 완성).
-4. 미니프로젝트 제출 템플릿(`../미니프로젝트3_정원하.md`)은 이번 세션에서 작성 완료 — 배포 주소가 최종 확정되면 "0. 기본 정보"의 배포 주소만 다시 확인.
+4. 미니프로젝트 제출 자료는 전부 완료됨 — `../미니프로젝트3_정원하.md`(배포 주소를 문서 맨 위에도 별도로 명시), `../스크린샷/`(7장), 코드까지 합쳐 `../미니프로젝트3_정원하_제출.zip`으로 만들어서 전달함(`node_modules`/`.next`/`.env.local` 제외 확인 완료). 추가로 손볼 내용이 생기면 이 zip만 다시 만들면 됨.
 
 ---
 
@@ -58,12 +57,20 @@
 
 ---
 
+## 서비스 소개 페이지 + 제출 준비 (이번 세션에서 추가)
+
+- **`/about` 서비스 소개 페이지**: 로그아웃 상태로 처음 들어온 사람이 "뭐 하는 서비스인지" 알 방법이 없다는 미니프로젝트 REQ-05("최소한의 사용성") 갭을 메우려고 추가. 헤더(`site-header.tsx`) 네비에 "서비스 소개"를 "리포트 생성"보다 앞에 배치. 로그인 불필요, 정적 페이지.
+- **미니프로젝트 요구사항 자가 점검**: REQ-01~05, API 키 하드코딩 여부(`process.env`로만 읽는지 grep 확인), 배포 주소 접속(별도 브라우저 세션 + 모바일 뷰포트로 확인), 빈 입력/AI 실패 시 에러 처리(`api/collect/route.ts`의 `try/catch` + `report-editor.tsx`의 `collectError` 표시)를 코드/실배포 기준으로 전부 확인함.
+- **제출용 zip 구성**: `미니프로젝트3_정원하.md` + `스크린샷/`(7장) + `repcha/`(코드, `node_modules`/`.next`/`.env.local` 제외)를 하나의 zip으로 합쳐서 전달. `.env.local`은 보안상 제출물에서도 제외(실제 API 키 값이라 커밋도 안 하고 제출도 안 함 — 필요한 환경변수 이름 목록은 "10단계 배포 진행 기록" 및 아래 표 참고).
+
+---
+
 ## 10단계 배포 진행 기록
 
 - **GitHub 푸시**: 저장소(`gcnrvi/repcha`, 퍼블릭)에 초기 스캐폴딩 커밋(`f52627e`) 이후 실제 앱 코드가 한 번도 커밋된 적이 없었음 — 여러 세션에 걸쳐 만든 기능이 전부 로컬 워킹 트리에만 있었음. `994a7c1` 커밋으로 전부 커밋+푸시 완료. `.env.local`은 `.gitignore`의 `.env*` 규칙으로 안전하게 제외됨(확인 완료, 실제 키 값은 커밋되지 않음).
 - **저장소 구조 주의**: git 루트가 `repcha/`가 아니라 그 상위 폴더(`기업 분석 자동화 프로젝트/`)라서, Vercel 프로젝트 생성 시 **Root Directory를 `repcha`로 지정해야 함**.
 - **겪은 문제 — Framework Preset이 Root Directory보다 먼저 고정됨**: 프로젝트를 처음 만들 때 Root Directory를 안 바꾼 채로 진행해서, Vercel이 그 시점에 저장소 루트에는 `package.json`이 없는 걸 보고 Framework Preset을 자동으로 "Other"(정적 사이트 취급)로 잡아버림. 이후 Root Directory만 `repcha`로 고쳐도 Framework Preset은 자동으로 안 바뀌어서, 빌드가 실제 Next.js 빌드 없이 수십 초 만에 "Ready"로 끝나고 배포 도메인 접속 시 Vercel 엣지 레벨 `404: NOT_FOUND`가 뜸(Next.js 자체 404 페이지가 아님 — 라우팅 대상 자체가 없다는 뜻). **Root Directory와 Framework Preset(Settings → Build and Deployment)을 둘 다 확인해야 하고, 세팅을 바꾼 뒤에는 반드시 수동으로 Redeploy(Use existing Build Cache 해제)해야 반영됨** — 설정만 바꾼다고 기존 배포가 다시 빌드되지 않음.
-- **남은 것**: 위 조치 후 재배포 결과 확인 → Supabase Auth Redirect URL 등록 → 전체 플로우 재확인 (진행 상황 표의 10단계 참고).
+- **결과**: Root Directory + Framework Preset 수정 후 재배포 → `https://repcha.vercel.app` 정상 접속 확인 완료(별도 브라우저 세션, 모바일 뷰포트까지 확인). **남은 것은 Supabase Auth Redirect URL 등록뿐** (다음 세션 할 일 1번 참고).
 
 ---
 
@@ -119,19 +126,27 @@
 proxy.ts                         Next 16 미들웨어 (middleware.ts 아님)
 app/
   layout.tsx                     전역 레이아웃, SiteHeader 삽입
-  site-header.tsx                전역 헤더 (로고 → "/" 링크 + "리포트 생성" 빨간 바), 모든 페이지 공통
+  site-header.tsx                전역 헤더 (로고 → "/" 링크 + "서비스 소개"/"리포트 생성" 빨간 바), 모든 페이지 공통
   globals.css                    디자인 토큰 (아래 표 참고)
-  page.tsx                       홈 랜딩 — 뉴스 배너(2/3) + 로그인/마이페이지 패널(1/3)
-  news-banner.tsx                뉴스 배너 캐러셀 (클라이언트, 5초 자동회전, line-clamp로 크기 고정, 이미지 좌측+텍스트 우측)
-  mypage/page.tsx                내 리포트 목록
-  login-form.tsx / sign-out-button.tsx
-  auth/callback/route.ts         Supabase Auth 콜백
+  page.tsx                       홈 랜딩 — 뉴스 배너(2/3) + 로그인/마이페이지 패널(1/3, 닉네임 인사말+통계+마이페이지/로그아웃 버튼)
+  news-banner.tsx                뉴스 배너 캐러셀 (클라이언트, 5초 자동회전, line-clamp로 크기 고정, 이미지 좌측+텍스트 우측, 스크랩 토글)
+  about/page.tsx                 서비스 소개 (로그인 불필요, 정적)
+  mypage/page.tsx                서버 — 리포트/스크랩 패널 데이터 패칭 후 mypage-content.tsx에 슬롯으로 전달
+  mypage/mypage-content.tsx      클라이언트 — 사이드바 탭(내 정보/내 리포트/스크랩) 상태만 관리
+  mypage/profile-form.tsx        닉네임 수정 + 비밀번호 변경 폼
+  mypage/scrap-list.tsx          스크랩 목록 + 삭제
+  login-form.tsx                 로그인/회원가입/비밀번호 찾기 탭 전환
+  sign-out-button.tsx
+  auth/callback/route.ts         Supabase Auth 콜백 (매직링크/이메일 인증/비밀번호 재설정 공용, `?next=`로 목적지 지정)
   auth/error/page.tsx
+  auth/reset-password/page.tsx   "비밀번호를 잊으셨나요?" 흐름의 마지막 단계 — updateUser({ password })
   companies/page.tsx, company-search.tsx, actions.ts   기업 검색 → createReport(리포트+5섹션 동시 생성)
-  reports/[id]/page.tsx          리포트 편집 페이지 (서버 컴포넌트, 헤더 배너: 기업명·종목코드·상태 칩)
-  reports/[id]/report-editor.tsx 편집 UI (클라이언트) — 가장 복잡한 파일. 좌측 sticky 목차 + IntersectionObserver 스크롤스파이 + 우측 5섹션 항상 전체 펼침(접기 없음)
+  reports/[id]/page.tsx          리포트 편집 페이지 (서버 컴포넌트, 헤더 배너: 기업명·종목코드·상태 칩 + OverviewButton)
+  reports/[id]/report-editor.tsx 편집 UI (클라이언트) — 가장 복잡한 파일. 좌측 sticky 목차 + IntersectionObserver 스크롤스파이 + 우측 5섹션 항상 전체 펼침(접기 없음) + 근거별 스크랩 토글
+  reports/[id]/overview-button.tsx  "한눈에 보기" 모달 — 열릴 때마다 저장된 body+채택 근거를 새로 조회
   api/collect/route.ts           POST { sectionId } → 근거 카드 + 본문 초안 동시 생성(Promise.allSettled로 서로 독립 실패)
-  api/cards/[id]/route.ts        PATCH { state } → 승인/거절
+  api/cards/[id]/route.ts        PATCH { state: "accepted" } → 승인 / DELETE → 실제 삭제(예전 "거절"은 삭제로 대체됨)
+  api/scraps/route.ts            POST(추가)/DELETE(취소, url 기준)
 lib/
   supabase/{client,server,admin}.ts
   sources/types.ts                SourceItem (title/url/sourceLabel/publishedAt/snippet/imageUrl?)
@@ -165,6 +180,7 @@ report_sections (id, report_id → reports, kind, position, body default '', sum
 evidence_cards (id, section_id → report_sections, claim, source_type, source_title,
   source_url NOT NULL, source_published_at null, numbers jsonb null, state default 'pending', created_at)
 search_cache (id, provider, cache_key, payload jsonb, fetched_at, unique(provider, cache_key))
+scraps (id, user_id → auth.users, title, url, source_label null, created_at, unique(user_id, url))
 ```
 
 **RLS**: `reports`는 `user_id = auth.uid()`. `report_sections`/`evidence_cards`는 부모 `reports`로 조인해 소유권 확인. `companies`는 인증 사용자 전체 읽기, 쓰기는 service role만. `search_cache`도 service role 전용. 계정 간 교차 접근 테스트로 검증됨(404).
