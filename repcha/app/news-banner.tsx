@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 type Headline = {
   title: string;
@@ -11,6 +11,32 @@ type Headline = {
   imageUrl?: string | null;
 };
 
+function ScrapButton({
+  active,
+  disabled,
+  onClick,
+  className = "",
+}: {
+  active: boolean;
+  disabled: boolean;
+  onClick: (e: React.MouseEvent) => void;
+  className?: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+        active
+          ? "border-brand bg-brand/10 text-brand"
+          : "border-line-strong text-ink-faint hover:text-ink"
+      } ${className}`}
+    >
+      {active ? "스크랩됨" : "스크랩"}
+    </button>
+  );
+}
+
 export function NewsBanner({
   items,
   isLoggedIn = false,
@@ -20,14 +46,13 @@ export function NewsBanner({
   isLoggedIn?: boolean;
   scrapedUrls?: string[];
 }) {
-  const [index, setIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
   const [scraped, setScraped] = useState<Set<string>>(() => new Set(scrapedUrls));
-  const [pending, setPending] = useState(false);
+  const [pendingUrls, setPendingUrls] = useState<Set<string>>(new Set());
 
   async function toggleScrap(item: Headline) {
-    if (!isLoggedIn || pending) return;
-    setPending(true);
+    if (!isLoggedIn || pendingUrls.has(item.url)) return;
+    setPendingUrls((prev) => new Set(prev).add(item.url));
     const wasScraped = scraped.has(item.url);
     setScraped((prev) => {
       const next = new Set(prev);
@@ -50,17 +75,13 @@ export function NewsBanner({
         });
       }
     } finally {
-      setPending(false);
+      setPendingUrls((prev) => {
+        const next = new Set(prev);
+        next.delete(item.url);
+        return next;
+      });
     }
   }
-
-  useEffect(() => {
-    if (items.length <= 1) return;
-    const timer = setInterval(() => {
-      setIndex((i) => (i + 1) % items.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [items.length]);
 
   if (items.length === 0) {
     return (
@@ -70,74 +91,132 @@ export function NewsBanner({
     );
   }
 
-  const current = items[index];
-  const showImage = !!current.imageUrl && !failedImages.has(current.imageUrl);
+  const main = items[0];
+  const secondary = items.slice(1, 3);
+  const listItems = items.slice(3, 9);
+  const showMainImage = !!main.imageUrl && !failedImages.has(main.imageUrl);
 
   return (
-    <div className="relative flex h-64 overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
-      <div className="hidden w-64 shrink-0 items-center justify-center bg-surface-hover sm:flex">
-        {showImage ? (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <a
+        href={main.url}
+        target="_blank"
+        rel="noreferrer"
+        className="relative flex h-64 flex-col justify-end overflow-hidden rounded-xl border border-line shadow-sm sm:h-80 lg:col-span-6"
+      >
+        {showMainImage ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={current.imageUrl!}
+            src={main.imageUrl!}
             alt=""
-            className="h-full w-full object-cover"
-            onError={() =>
-              setFailedImages((prev) => new Set(prev).add(current.imageUrl!))
-            }
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={() => setFailedImages((prev) => new Set(prev).add(main.imageUrl!))}
           />
         ) : (
-          <span className="text-xs text-ink-faint">이미지 없음</span>
+          <div className="absolute inset-0 bg-ink" />
         )}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+
+        {isLoggedIn && (
+          <ScrapButton
+            active={scraped.has(main.url)}
+            disabled={pendingUrls.has(main.url)}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleScrap(main);
+            }}
+            className="absolute right-3 top-3 z-10 border-white/40 bg-black/30 text-white"
+          />
+        )}
+
+        <div className="relative z-[1] p-5">
+          <span className="font-mono text-xs text-white/70">
+            {main.sourceLabel}
+            {main.publishedAt ? ` · ${main.publishedAt}` : ""}
+          </span>
+          <p className="mt-1.5 line-clamp-2 text-lg font-semibold leading-snug text-white">
+            {main.title}
+          </p>
+        </div>
+      </a>
+
+      <div className="flex flex-col gap-4 lg:col-span-3">
+        {secondary.map((item) => {
+          const showImage = !!item.imageUrl && !failedImages.has(item.imageUrl);
+          return (
+            <a
+              key={item.url}
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+              className="flex flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm"
+            >
+              <div className="h-24 shrink-0 bg-surface-hover">
+                {showImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={item.imageUrl!}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={() =>
+                      setFailedImages((prev) => new Set(prev).add(item.imageUrl!))
+                    }
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-[10px] text-ink-faint">
+                    이미지 없음
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-1 flex-col gap-1 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] text-ink-faint">
+                    {item.sourceLabel}
+                  </span>
+                  {isLoggedIn && (
+                    <ScrapButton
+                      active={scraped.has(item.url)}
+                      disabled={pendingUrls.has(item.url)}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toggleScrap(item);
+                      }}
+                    />
+                  )}
+                </div>
+                <p className="line-clamp-2 text-sm font-medium leading-snug text-ink">
+                  {item.title}
+                </p>
+              </div>
+            </a>
+          );
+        })}
       </div>
 
-      <div className="flex flex-1 flex-col p-6">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-xs text-ink-faint">
-            {current.sourceLabel}
-            {current.publishedAt ? ` · ${current.publishedAt}` : ""}
-          </span>
-          {isLoggedIn && (
-            <button
-              onClick={() => toggleScrap(current)}
-              disabled={pending}
-              className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                scraped.has(current.url)
-                  ? "border-brand bg-brand/10 text-brand"
-                  : "border-line-strong text-ink-faint hover:text-ink"
-              }`}
-            >
-              {scraped.has(current.url) ? "스크랩됨" : "스크랩"}
-            </button>
-          )}
+      <div className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm lg:col-span-3">
+        <div className="h-1 shrink-0 bg-brand" />
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="text-sm font-semibold text-ink">최신 뉴스</h2>
         </div>
-        <a
-          href={current.url}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-2 line-clamp-2 text-lg font-semibold leading-snug text-ink hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-        >
-          {current.title}
-        </a>
-
-        {current.snippet && (
-          <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-ink-muted">
-            {current.snippet}
-          </p>
-        )}
-
-        <div className="mt-auto flex gap-1.5 pt-4">
-          {items.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setIndex(i)}
-              aria-label={`${i + 1}번째 뉴스 보기`}
-              className={`h-1.5 w-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                i === index ? "bg-brand" : "bg-surface-hover"
-              }`}
-            />
+        <ul className="flex-1 divide-y divide-line overflow-y-auto">
+          {listItems.map((item) => (
+            <li key={item.url}>
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+                className="block px-4 py-2.5 hover:bg-surface-hover"
+              >
+                <p className="line-clamp-2 text-sm text-ink">{item.title}</p>
+                {item.publishedAt && (
+                  <p className="mt-0.5 text-xs text-ink-faint">{item.publishedAt}</p>
+                )}
+              </a>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </div>
   );

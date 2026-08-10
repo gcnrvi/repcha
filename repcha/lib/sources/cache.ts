@@ -29,6 +29,20 @@ export async function getCached<T>(
   return data ? (data.payload as T) : null;
 }
 
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
+ * 지금(KST) 자정으로부터 지난 시간(ms). getCached의 maxAgeMs로 넘기면
+ * "24시간 롤링"이 아니라 "한국시간 자정에 갱신"되는 효과를 낸다.
+ */
+export function msSinceKstMidnight(): number {
+  const kstNow = new Date(Date.now() + KST_OFFSET_MS);
+  const kstMidnightUtcMs =
+    Date.UTC(kstNow.getUTCFullYear(), kstNow.getUTCMonth(), kstNow.getUTCDate()) -
+    KST_OFFSET_MS;
+  return Date.now() - kstMidnightUtcMs;
+}
+
 export async function setCached(
   provider: string,
   cacheKey: string,
