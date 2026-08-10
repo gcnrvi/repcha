@@ -87,6 +87,7 @@
 - **히어로 배너를 풀블리드로 재구성**: 카드 박스(`rounded-xl border bg-surface`)를 없애고 `-mx-6 sm:-mx-10`로 `main`의 좌우 패딩을 상쇄해 화면 폭 전체를 채우도록 변경(investing.com 참고). 이미지는 작은 우측 박스가 아니라 배너 전체의 `absolute fill` 배경으로 깔고, 높이도 `h-72 sm:h-96`으로 늘림. 텍스트 위에 `bg-gradient-to-r from-paper ...`로 좌측 스크림을 깔아 가독성 확보 — 모바일에서는 이미지가 텍스트 쪽으로 더 많이 번져 보여서 `from-65%`(sm 이상에서는 `from-40%`)로 반응형 조정함.
 - **히어로 이미지가 큰 화면에서 원본 해상도(1376x768) 이상으로 늘어나며 흐려지는 문제**: 이미지를 감싸는 wrapper에 `max-w-[1376px] right-0`을 줘서 원본 폭 이상으로는 확대되지 않게 우측에 고정, 남는 좌측 공간은 스크림 그라디언트가 채움. 1920px+ 와이드 화면에서 확인 완료.
 - **뉴스 이미지가 흐릿한 문제**: SerpAPI Google 뉴스 탭의 `thumbnail`이 92x92 수준 아이콘이라 큰 박스에 채우면 당연히 흐려짐. `lib/sources/serp.ts`의 `getHeadlines()`에 `fetchOgImage(url)` 추가 — 각 기사 원문 페이지를 직접 fetch해서 `og:image` meta 태그(보통 1000px 이상)를 정규식으로 추출, 실패/타임아웃(4초) 시에만 기존 SerpAPI thumbnail로 폴백. 한국 주요 뉴스 도메인(한경/YTN/머니투데이/연합뉴스TV/이데일리 등) 다수로 직접 curl 테스트해서 확인함. 하루 1회만 fetch(홈 헤드라인 캐시 주기)라 매 요청마다 추가 비용이 드는 건 아님.
+- **리포트 삭제 기능 추가**: 마이페이지 "내 리포트" 목록에 삭제 기능이 없던 걸 추가함. `DELETE /api/reports/[id]`(신규, `api/cards/[id]/route.ts`와 동일한 패턴 — RLS가 소유권 검사, 남의 리포트면 0행 삭제→404) + `app/mypage/report-list.tsx`(신규 클라이언트 컴포넌트, `scrap-list.tsx`와 같은 구조로 `mypage/page.tsx`에서 인라인 `<ul>`을 대체). `report_sections`/`evidence_cards`는 FK `on delete cascade`라 리포트 하나만 지우면 섹션·근거까지 자동으로 같이 삭제됨(마이그레이션에서 이미 그렇게 설계돼 있었음, 삭제 API가 없었을 뿐). 스크랩 삭제와 달리 되돌릴 수 없는 데이터(리포트 전체)라 클릭 한 번으로 바로 지워지지 않게 "삭제" 클릭 시 "정말 삭제할까요? [삭제]/[취소]" 인라인 확인 단계를 한 번 거치도록 함.
 
 ---
 
@@ -162,6 +163,7 @@ app/
   mypage/mypage-content.tsx      클라이언트 — 사이드바 탭(내 정보/내 리포트/스크랩) 상태만 관리
   mypage/profile-form.tsx        닉네임 수정 + 비밀번호 변경 폼
   mypage/scrap-list.tsx          스크랩 목록 + 삭제
+  mypage/report-list.tsx         내 리포트 목록 + 삭제(클릭 시 인라인 확인 단계)
   login-form.tsx                 로그인/회원가입/비밀번호 찾기 탭 전환
   sign-out-button.tsx
   auth/callback/route.ts         Supabase Auth 콜백 (매직링크/이메일 인증/비밀번호 재설정 공용, `?next=`로 목적지 지정)
@@ -173,6 +175,7 @@ app/
   reports/[id]/overview-button.tsx  "한눈에 보기" 모달 — 열릴 때마다 저장된 body+채택 근거를 새로 조회
   api/collect/route.ts           POST { sectionId } → 근거 카드 + 본문 초안 동시 생성(Promise.allSettled로 서로 독립 실패)
   api/cards/[id]/route.ts        PATCH { state: "accepted" } → 승인 / DELETE → 실제 삭제(예전 "거절"은 삭제로 대체됨)
+  api/reports/[id]/route.ts      DELETE → 리포트 삭제(섹션/근거는 FK cascade로 같이 삭제)
   api/scraps/route.ts            POST(추가)/DELETE(취소, url 기준)
 lib/
   supabase/{client,server,admin}.ts

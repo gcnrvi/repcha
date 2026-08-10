@@ -1,4 +1,5 @@
 import { MyPageContent } from "@/app/mypage/mypage-content";
+import { ReportList } from "@/app/mypage/report-list";
 import { ScrapList } from "@/app/mypage/scrap-list";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -44,28 +45,14 @@ export default async function MyPage({
         </Link>
       </div>
 
-      <ul className="divide-y divide-line">
-        {reports?.map((report) => (
-          <li key={report.id}>
-            <Link
-              href={`/reports/${report.id}`}
-              className="flex items-center justify-between px-6 py-4 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
-            >
-              <span>
-                {report.title}{" "}
-                <span className="text-sm text-ink-muted">
-                  · {(report.companies as unknown as { corp_name: string } | null)?.corp_name}
-                </span>
-              </span>
-              <span className="text-xs text-ink-faint">{report.status}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-
-      {reports?.length === 0 && (
-        <p className="p-6 text-sm text-ink-muted">아직 만든 리포트가 없습니다.</p>
-      )}
+      <ReportList
+        reports={(reports ?? []).map((report) => ({
+          id: report.id,
+          title: report.title,
+          status: report.status,
+          companies: report.companies as unknown as { corp_name: string } | null,
+        }))}
+      />
     </div>
   );
 
